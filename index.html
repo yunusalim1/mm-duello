@@ -83,6 +83,7 @@ const setM=v=>{keep();S.mode=v;S.err='';render()},setRo=v=>{keep();S.role=v;S.er
 function start(){keep();if(S.n[0]===S.n[1])S.n[1]+=" (2)";S.tossed=false;go('toss')}
 
 /* ---------- online (PeerJS) ---------- */
+const ICE=[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'},{urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443','turn:openrelay.metered.ca:443?transport=tcp'],username:'openrelayproject',credential:'openrelayproject'}];
 const genCode=()=>Array.from({length:5},()=>'abcdefghjkmnpqrstuvwxyz23456789'[Math.floor(Math.random()*31)]).join('');
 function goOn(){
  keep();S.err='';
@@ -92,17 +93,17 @@ function goOn(){
  S.me=host?0:1;S.cfgd=false;S.code=code;S.err='Bağlanılıyor…';render();
  try{PEER&&PEER.destroy()}catch(e){}
  const id='mmduello-'+code;
- PEER=host?new Peer(id):new Peer();
+ const cfg={config:{iceServers:ICE}};PEER=host?new Peer(id,cfg):new Peer(cfg);
  PEER.on('error',e=>{
   if(e.type==='unavailable-id'&&host)return goOn();
   reset(e.type==='peer-unavailable'?'Oda bulunamadı, kodu kontrol et.':'Bağlantı hatası, tekrar dene.');
  });
  if(host){PEER.on('open',()=>go('lobby'));PEER.on('connection',c=>{if(CONN&&CONN.open){c.close();return}hook(c)})}
- else PEER.on('open',()=>hook(PEER.connect(id,{reliable:true})));
+ else PEER.on('open',()=>{S.err='Odaya bağlanılıyor…';render();let n=0;const t=()=>{if(!PEER||(CONN&&CONN.open))return;if(n++>=3)return reset('Bağlantı kurulamadı. Kodu kontrol et ya da farklı bir ağ (örneğin telefon verisi) dene.');hook(PEER.connect(id,{reliable:true}));S.cto=setTimeout(t,8000)};t()});
 }
 function hook(c){
  CONN=c;
- c.on('open',()=>{if(S.me===1){go('lobby');S.n[1]=S.n[0];const j=()=>S.ph==='lobby'?em('join',{name:S.n[1]}):clearInterval(S.ji);j();S.ji=setInterval(j,2000)}});
+ c.on('open',()=>{clearTimeout(S.cto);if(S.me===1){go('lobby');S.n[1]=S.n[0];const j=()=>S.ph==='lobby'?em('join',{name:S.n[1]}):clearInterval(S.ji);j();S.ji=setInterval(j,2000)}});
  c.on('data',x=>{const h=H[x&&x.t];if(h&&x.d&&typeof x.d==='object')h({data:x.d})});
  c.on('close',()=>{if(c===CONN&&S.ph!=='setup')reset('Rakibin bağlantısı koptu.')});
 }
@@ -206,7 +207,7 @@ function final(){
  <button class="p" onclick="again()">Yeniden oyna</button>`;
 }
 function reset(msg){
- clearInterval(S.ri);clearInterval(S.ci);clearInterval(S.ji);clearInterval(S.ti);
+ clearInterval(S.ri);clearInterval(S.ci);clearInterval(S.ji);clearInterval(S.ti);clearTimeout(S.cto);
  const c=CONN,p=PEER;CONN=null;PEER=null;try{c&&c.close()}catch(e){}try{p&&p.destroy()}catch(e){}
  Object.assign(S,{round:1,sc:[0,0],wins:[0,0],last:'',seq:0,myR:0,opR:0,wait:false,lastRes:null,cfgd:false,err:msg||'',mode:'loc',ph:'setup'});render();
 }
