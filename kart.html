@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Eyni Kart</title>
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <style>
 :root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
 --bg:#faf7f2;--card:#fff;--tx:#2a2420;--mu:#7b7068;--bd:#e6ded4;--ac:#d9412f;--ac2:#fff}
@@ -60,11 +60,10 @@ const EM=[["🐶","ev dort"],["🐱","ev dort"],["🐹","ev kic"],["🐰","ev ki
 ["🍎","yem mey"],["🍌","yem mey"],["🍇","yem mey"],["🍉","yem mey sir"],["🍓","yem mey sir"],["🍋","yem mey"],["🍒","yem mey"],["🥕","yem"],["🌽","yem"],["🍅","yem"],["🥦","yem"],["🍕","yem"],["🍔","yem"],["🌭","yem"],["🍞","yem"],["🧀","yem"],["🍩","yem sir"],["🍰","yem sir bay"],["🍫","yem sir"],["🍭","sir"],["🍦","sir soy"],["🍪","yem sir"],["🍯","sir yem"],["☕","ic ist"],["🥛","ic"],
 ["🎸","mus"],["🎹","mus"],["🥁","mus"],["🎺","mus"],["🎻","mus"],["⚽","idm"],["🏀","idm"],["🎾","idm"],["🏈","idm"],["🏓","idm"],["🔨","alt"],["🔧","alt"],["✂️","alt"],["🔑","alt evd"],["📱","elk"],["💻","elk"],["📷","elk"],["📺","elk evd"],["🔋","elk"],["🎮","elk oyn"],["🧸","oyn"],["🎲","oyn"],["🎁","bay"],["🎈","bay uc"],["🎄","bay bit soy"],["🎆","bay gec"],["🎂","bay sir yem"],["❤️","sev"],["💍","sev pul"],["💰","pul"],["💎","pul"],["📚","mek"],["✏️","mek"],["🎒","mek"],["👕","gey"],["👟","gey"],["🧢","gey"],["🧣","gey soy"],["🧤","gey soy"],["💊","tib"],["🛏️","evd"],["🛋️","evd"],["🚪","evd"],["💡","elk evd"],["⏰","evd"]];
 const CT={su:"Suda yaşayan və ya su ilə bağlı kart",uc:"Havada uça bilən kart",ev:"Evdə saxlaya biləcəyin heyvan",fer:"Ferma heyvanı",dort:"Dörd ayaqlı heyvan",veh:"Vəhşi və təhlükəli heyvan",soy:"Soyuqla bağlı kart",ist:"İstilik və yayı xatırladan kart",yem:"Yeyə biləcəyin kart",mey:"Meyvə olan kart",sir:"Şirin olan kart",ic:"İçmək olan kart",tek:"Təkərləri olan kart",nql:"Yola çıxmaq üçün minə biləcəyin kart",bin:"İnsanın tikdiyi bina və ya tikili",yuk:"Ən hündür görünən kart",teb:"Təbiət mənzərəsinin bir parçası",gec:"Gecə ilə bağlı kart",hav:"Hava hadisəsi olan kart",bit:"Bitki olan kart",mus:"Musiqi ilə bağlı kart",idm:"İdman ilə bağlı kart",alt:"Usta alətinə bənzəyən kart",elk:"Elektron cihaz olan kart",qor:"Qorxu hissi yaradan kart",sur:"Ən sürətli hesab etdiyin kart",yav:"Ən yavaş olan kart",boy:"Ən böyük olan kart",kic:"Ən kiçik olan kart",bay:"Bayram və hədiyyə ilə bağlı kart",sev:"Sevgi deyəndə ağlına gələn kart",oyn:"Uşaq oyuncağı və ya oyun olan kart",gey:"Geyinmək olan kart",mek:"Məktəb ilə bağlı kart",tib:"Xəstəxana və sağlamlıqla bağlı kart",pul:"Pul və zənginliklə bağlı kart",evd:"Evdə olan əşya"};
-const ICE=[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'},{urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443','turn:openrelay.metered.ca:443?transport=tcp'],username:'openrelayproject',credential:'openrelayproject'}];
 const A=document.getElementById('app');
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let PEER=null,CONN=null;
-let S={n:["Oyunçu 1","Oyunçu 2"],N:4,goal:10,mode:'loc',role:'host',code:'',me:0,ph:'setup',score:0,cards:[],clue:'',seq:0,sel:null,conf:false,op:{},pend:{},rv:null,nx:null,wt:false,lp:0,lpk:[],gate:true,cfgd:false,err:'',q:[],used:[],deck:'e'};
+let NET=null,CONN=null;
+let S={n:["Oyunçu 1","Oyunçu 2"],N:4,goal:10,mode:'loc',role:'host',code:'',me:0,ph:'setup',score:0,cards:[],clue:'',seq:0,sel:null,conf:false,op:{},pend:{},rv:null,nx:null,wt:false,lp:0,lpk:[],gate:true,cfgd:false,err:'',q:[],used:[],hist:{},nxh:{},deck:'e'};
 const on=()=>S.mode==='on',rnd=n=>Math.floor(Math.random()*n),key=c=>c.e!==undefined?1000+c.e:c.s*10+c.c;
 const fresh=l=>{let c;do{c=S.deck==='e'?{e:rnd(EM.length)}:{s:rnd(9),c:rnd(8)}}while(l.some(x=>x&&key(x)===key(c)));return c};
 const mkCards=()=>{const a=[];for(let i=0;i<S.N*S.N;i++)a.push(fresh(a));return a};
@@ -101,33 +100,40 @@ function setup(){
 }
 function keep(){const g=i=>document.getElementById(i);if(g('n0'))S.n[0]=g('n0').value.trim()||"Oyunçu 1";if(g('n1'))S.n[1]=g('n1').value.trim()||"Oyunçu 2";if(g('cd'))S.code=g('cd').value}
 const setM=v=>{keep();S.mode=v;S.err='';render()},setRo=v=>{keep();S.role=v;S.err='';render()},setN=v=>{keep();S.N=+v;render()},setG=v=>{keep();S.goal=+v;render()},setD=v=>{keep();S.deck=v;render()};
-function newState(){Object.assign(S,{used:[],score:0,seq:0,sel:null,conf:false,op:{},pend:{},rv:null,nx:null,wt:false,lp:0,lpk:[],gate:!on()})}
+function newState(){Object.assign(S,{used:[],hist:{},nxh:{},score:0,seq:0,sel:null,conf:false,op:{},pend:{},rv:null,nx:null,wt:false,lp:0,lpk:[],gate:!on()})}
 function startGame(){newState();S.cards=mkCards();S.clue=nextClue(S.cards);go('pick')}
 function startLoc(){keep();if(S.n[0]===S.n[1])S.n[1]+=" (2)";startGame()}
 
-/* ---------- online (PeerJS) ---------- */
+/* ---------- online (MQTT) ---------- */
+const BR=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+const GID='kart';
 const genCode=()=>Array.from({length:5},()=>'abcdefghjkmnpqrstuvwxyz23456789'[rnd(31)]).join('');
+function netStop(){if(NET){clearTimeout(NET.to);NET.cls.forEach(c=>{try{c.end(true)}catch(e){}})}NET=null;CONN=null}
+function netStart(code,host,ready,fail){
+ netStop();
+ const me=Math.random().toString(36).slice(2,9),T='yunus-duello/'+GID+'/'+code,st={me,cls:[],bi:0,peer:null,up:false};NET=st;
+ const onMsg=(t,m)=>{try{const x=JSON.parse(m.toString());if(x.f===me||!x.t)return;
+  if(!st.peer&&(host?x.t==='join':x.t==='cfg'))st.peer=x.f;
+  if(st.peer&&x.f!==st.peer)return;
+  const h=H[x.t];if(h&&x.d&&typeof x.d==='object')h({data:x.d})}catch(e){}};
+ const add=u=>{const c=mqtt.connect(u,{connectTimeout:6000,reconnectPeriod:2000});c.ok=false;
+  c.on('connect',()=>c.subscribe(T,e=>{if(!e){c.ok=true;if(!st.up){st.up=true;ready()}}}));
+  c.on('message',onMsg);c.on('error',()=>{});st.cls.push(c)};
+ st.rot=()=>{st.cls.forEach(c=>{try{c.end(true)}catch(e){}});st.cls=[];st.bi=(st.bi+1)%BR.length;add(BR[st.bi])};
+ CONN={get open(){return st.cls.some(c=>c.ok&&c.connected)},send:x=>{const s=JSON.stringify({f:me,t:x.t,d:x.d});st.cls.forEach(c=>{if(c.ok&&c.connected)c.publish(T,s)})}};
+ if(host)BR.forEach(add);
+ else{add(BR[0]);st.to=setTimeout(()=>{if(!st.up){st.rot();st.to=setTimeout(()=>{if(!st.up)fail()},8000)}},7000)}
+}
 function goOn(){
  keep();S.err='';
- if(!window.Peer){S.err='Bağlantı kitabxanası yüklənmədi, internetini yoxla.';return render()}
+ if(!window.mqtt){S.err='Bağlantı kitabxanası yüklənmədi, internetini yoxla.';return render()}
  const host=S.role==='host',code=host?genCode():S.code.toLowerCase().trim();
  if(!/^[a-z0-9]{4,8}$/.test(code)){S.err='Düzgün otaq kodu yaz.';return render()}
  S.me=host?0:1;S.cfgd=false;S.code=code;S.err='Bağlanılır…';render();
- try{PEER&&PEER.destroy()}catch(e){}
- const id='kartduello-'+code,cfg={config:{iceServers:ICE}};
- PEER=host?new Peer(id,cfg):new Peer(cfg);
- PEER.on('error',e=>{
-  if(e.type==='unavailable-id'&&host)return goOn();
-  reset(e.type==='peer-unavailable'?'Otaq tapılmadı, kodu yoxla.':'Bağlantı xətası, yenidən cəhd et.');
- });
- if(host){PEER.on('open',()=>go('lobby'));PEER.on('connection',c=>{if(CONN&&CONN.open){c.close();return}hook(c)})}
- else PEER.on('open',()=>{S.err='Otağa qoşulunur…';render();let n=0;const t=()=>{if(!PEER||(CONN&&CONN.open))return;if(n++>=3)return reset('Bağlantı qurulmadı. Kodu yoxla və ya fərqli şəbəkə (məsələn mobil data) sına.');hook(PEER.connect(id,{reliable:true}));S.cto=setTimeout(t,8000)};t()});
-}
-function hook(c){
- CONN=c;
- c.on('open',()=>{clearTimeout(S.cto);if(S.me===1){go('lobby');S.n[1]=S.n[0];const j=()=>S.ph==='lobby'?em('join',{name:S.n[1]}):clearInterval(S.ji);j();S.ji=setInterval(j,2000)}});
- c.on('data',x=>{const h=H[x&&x.t];if(h&&x.d&&typeof x.d==='object')h({data:x.d})});
- c.on('close',()=>{if(c===CONN&&S.ph!=='setup'&&S.ph!=='final')reset('Rəqibin bağlantısı kəsildi.')});
+ netStart(code,host,()=>{
+  go('lobby');clearInterval(S.pi);S.pi=setInterval(()=>{if(S.conf&&!S.rv)em('pick',{seq:S.seq,i:S.sel});if(S.wt)em('need',{seq:S.seq})},3000);
+  if(!host){S.n[1]=S.n[0];let k=0;const j=()=>{if(S.ph!=='lobby'){clearInterval(S.ji);return}em('join',{name:S.n[1]});k++;if(k===6&&NET)NET.rot();if(k>=14)reset('Otaq tapılmadı. Kodu yoxla və otağı quran adamın səhifəsinin açıq olduğundan əmin ol.')};j();S.ji=setInterval(j,2000)}
+ },()=>reset('Bağlantı qurulmadı. İnternetini yoxlayıb yenidən sına.'));
 }
 const okCards=a=>Array.isArray(a)&&a.length===S.N*S.N&&a.every(c=>c&&((Number.isInteger(c.e)&&c.e>=0&&c.e<EM.length)||(c.s>=0&&c.s<9&&c.c>=0&&c.c<8)));
 const H={
@@ -138,7 +144,9 @@ const H={
   S.N=[3,4,5].includes(d.N)?d.N:4;S.deck=d.deck==='s'?'s':'e';if(!okCards(d.cards))return;
   S.n=[String(d.n[0]).slice(0,16),String(d.n[1]).slice(0,16)];S.goal=[5,10,15].includes(d.goal)?d.goal:10;
   newState();S.cards=d.cards;S.clue=String(d.clue).slice(0,120);S.cfgd=true;clearInterval(S.ji);go('pick')},
- pick(m){const d=m.data;if(!Number.isInteger(d.i)||d.i<0||d.i>=S.N*S.N)return;S.op[d.seq]=d.i;tryResolve()},
+ pick(m){const d=m.data;if(!Number.isInteger(d.i)||d.i<0||d.i>=S.N*S.N||!Number.isInteger(d.seq))return;S.op[d.seq]=d.i;
+  if(!d.r&&S.hist[d.seq]!==undefined&&(d.seq<S.seq||S.rv))em('pick',{seq:d.seq,i:S.hist[d.seq],r:1});tryResolve()},
+ need(m){const n=S.nxh[m.data.seq];if(n)em('next',{seq:m.data.seq,cards:n.cards,clue:n.clue})},
  next(m){const d=m.data;if(!okCards(d.cards))return;S.pend[d.seq]={cards:d.cards,clue:String(d.clue).slice(0,120)};if(S.wt&&d.seq===S.seq)cont()}
 };
 function lobby(){
@@ -166,7 +174,7 @@ function pick(){
 function selc(i){if(S.conf)return;S.sel=i;render()}
 function confirmP(){
  if(S.sel===null)return;
- if(on()){S.conf=true;em('pick',{seq:S.seq,i:S.sel});render();tryResolve();return}
+ if(on()){S.conf=true;S.hist[S.seq]=S.sel;em('pick',{seq:S.seq,i:S.sel});render();tryResolve();return}
  S.lpk[S.lp]=S.sel;
  if(S.lp===0){S.lp=1;S.sel=null;S.gate=true;render()}else resolve(S.lpk);
 }
@@ -178,7 +186,7 @@ function resolve(pp){
  const m=pp[0]===pp[1];S.score+=m?1:-1;S.rv={pp:[pp[0],pp[1]],m};
  if(!on()||S.me===0){
   const cards=[...S.cards];if(m)cards[pp[0]]=fresh(cards.filter((_,i)=>i!==pp[0]));
-  S.nx={cards,clue:nextClue(cards)};if(on())em('next',{seq:S.seq,cards,clue:S.nx.clue});
+  S.nx={cards,clue:nextClue(cards)};S.nxh[S.seq]=S.nx;if(on())em('next',{seq:S.seq,cards,clue:S.nx.clue});
  }else S.nx=S.pend[S.seq]||null;
  go('reveal');
 }
@@ -199,8 +207,8 @@ function final(){
  return `<h1>${w?'🎉 Qazandınız!':'😔 Uduzdunuz'}</h1>${head()}<div class="card c"><p>${S.seq+1} raundda ${w?'+':'−'}${S.goal} xala çatdınız.</p></div><button class="p" onclick="reset()">Yenidən oyna</button>`;
 }
 function reset(msg){
- clearInterval(S.ji);clearTimeout(S.cto);
- const c=CONN,p=PEER;CONN=null;PEER=null;try{c&&c.close()}catch(e){}try{p&&p.destroy()}catch(e){}
+ clearInterval(S.ji);clearInterval(S.pi);clearTimeout(S.cto);
+ netStop();
  newState();Object.assign(S,{cfgd:false,err:msg||'',mode:'loc',ph:'setup'});render();
 }
 render();

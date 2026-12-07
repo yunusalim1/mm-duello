@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>M&M Düellosu</title>
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <style>
 :root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
 --bg:#faf7f2;--card:#fff;--tx:#2a2420;--mu:#7b7068;--bd:#e6ded4;--ac:#d9412f;--ac2:#fff;--slot:#ece5db}
@@ -52,7 +52,7 @@ const C=[["Kırmızı","#e0312d"],["Turuncu","#f28c1e"],["Sarı","#f5d31a"],["Ye
 const PAL={4:[0,2,3,4],6:[0,1,2,3,4,5],8:[0,1,2,3,4,5,6,7]};
 const A=document.getElementById('app');
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let PEER=null,CONN=null;
+let NET=null,CONN=null;
 let S={n:["Oyuncu 1","Oyuncu 2"],R:3,K:6,T:0,mode:'loc',role:'host',code:'',me:0,round:1,sc:[0,0],wins:[0,0],starter:0,rows:[[],[]],cap:[[],[]],turn:0,ph:'setup',ar:0,gate:true,sel:null,last:'',tossed:false,spin:false,rw:null,seq:0,wait:false,myR:0,opR:0,lastRes:null,err:'',cfgd:false};
 const P=()=>PAL[S.K],on=()=>S.mode==='on';
 const avail=o=>P().filter(c=>!S.cap[o].includes(c));
@@ -83,30 +83,36 @@ function keep(){const g=i=>document.getElementById(i);if(g('n0'))S.n[0]=g('n0').
 const setM=v=>{keep();S.mode=v;S.err='';render()},setRo=v=>{keep();S.role=v;S.err='';render()},setR=v=>{keep();S.R=+v;render()},setK=v=>{keep();S.K=+v;render()},setT=v=>{keep();S.T=+v;render()};
 function start(){keep();if(S.n[0]===S.n[1])S.n[1]+=" (2)";S.tossed=false;go('toss')}
 
-/* ---------- online (PeerJS) ---------- */
-const ICE=[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'},{urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443','turn:openrelay.metered.ca:443?transport=tcp'],username:'openrelayproject',credential:'openrelayproject'}];
+/* ---------- online (MQTT) ---------- */
+const BR=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+const GID='mm';
 const genCode=()=>Array.from({length:5},()=>'abcdefghjkmnpqrstuvwxyz23456789'[Math.floor(Math.random()*31)]).join('');
+function netStop(){if(NET){clearTimeout(NET.to);NET.cls.forEach(c=>{try{c.end(true)}catch(e){}})}NET=null;CONN=null}
+function netStart(code,host,ready,fail){
+ netStop();
+ const me=Math.random().toString(36).slice(2,9),T='yunus-duello/'+GID+'/'+code,st={me,cls:[],bi:0,peer:null,up:false};NET=st;
+ const onMsg=(t,m)=>{try{const x=JSON.parse(m.toString());if(x.f===me||!x.t)return;
+  if(!st.peer&&(host?x.t==='join':x.t==='cfg'))st.peer=x.f;
+  if(st.peer&&x.f!==st.peer)return;
+  const h=H[x.t];if(h&&x.d&&typeof x.d==='object')h({data:x.d})}catch(e){}};
+ const add=u=>{const c=mqtt.connect(u,{connectTimeout:6000,reconnectPeriod:2000});c.ok=false;
+  c.on('connect',()=>c.subscribe(T,e=>{if(!e){c.ok=true;if(!st.up){st.up=true;ready()}}}));
+  c.on('message',onMsg);c.on('error',()=>{});st.cls.push(c)};
+ st.rot=()=>{st.cls.forEach(c=>{try{c.end(true)}catch(e){}});st.cls=[];st.bi=(st.bi+1)%BR.length;add(BR[st.bi])};
+ CONN={get open(){return st.cls.some(c=>c.ok&&c.connected)},send:x=>{const s=JSON.stringify({f:me,t:x.t,d:x.d});st.cls.forEach(c=>{if(c.ok&&c.connected)c.publish(T,s)})}};
+ if(host)BR.forEach(add);
+ else{add(BR[0]);st.to=setTimeout(()=>{if(!st.up){st.rot();st.to=setTimeout(()=>{if(!st.up)fail()},8000)}},7000)}
+}
 function goOn(){
  keep();S.err='';
- if(!window.Peer){S.err='Bağlantı kütüphanesi yüklenemedi, internetini kontrol et.';return render()}
+ if(!window.mqtt){S.err='Bağlantı kütüphanesi yüklenemedi, internetini kontrol et.';return render()}
  const host=S.role==='host',code=host?genCode():S.code.toLowerCase().trim();
  if(!/^[a-z0-9]{4,8}$/.test(code)){S.err='Geçerli bir oda kodu gir.';return render()}
  S.me=host?0:1;S.cfgd=false;S.code=code;S.err='Bağlanılıyor…';render();
- try{PEER&&PEER.destroy()}catch(e){}
- const id='mmduello-'+code;
- const cfg={config:{iceServers:ICE}};PEER=host?new Peer(id,cfg):new Peer(cfg);
- PEER.on('error',e=>{
-  if(e.type==='unavailable-id'&&host)return goOn();
-  reset(e.type==='peer-unavailable'?'Oda bulunamadı, kodu kontrol et.':'Bağlantı hatası, tekrar dene.');
- });
- if(host){PEER.on('open',()=>go('lobby'));PEER.on('connection',c=>{if(CONN&&CONN.open){c.close();return}hook(c)})}
- else PEER.on('open',()=>{S.err='Odaya bağlanılıyor…';render();let n=0;const t=()=>{if(!PEER||(CONN&&CONN.open))return;if(n++>=3)return reset('Bağlantı kurulamadı. Kodu kontrol et ya da farklı bir ağ (örneğin telefon verisi) dene.');hook(PEER.connect(id,{reliable:true}));S.cto=setTimeout(t,8000)};t()});
-}
-function hook(c){
- CONN=c;
- c.on('open',()=>{clearTimeout(S.cto);if(S.me===1){go('lobby');S.n[1]=S.n[0];const j=()=>S.ph==='lobby'?em('join',{name:S.n[1]}):clearInterval(S.ji);j();S.ji=setInterval(j,2000)}});
- c.on('data',x=>{const h=H[x&&x.t];if(h&&x.d&&typeof x.d==='object')h({data:x.d})});
- c.on('close',()=>{if(c===CONN&&S.ph!=='setup')reset('Rakibin bağlantısı koptu.')});
+ netStart(code,host,()=>{
+  go('lobby');
+  if(!host){S.n[1]=S.n[0];let k=0;const j=()=>{if(S.ph!=='lobby'){clearInterval(S.ji);return}em('join',{name:S.n[1]});k++;if(k===6&&NET)NET.rot();if(k>=14)reset('Oda bulunamadı. Kodu kontrol et ve odayı kuran kişinin sayfasının açık olduğundan emin ol.')};j();S.ji=setInterval(j,2000)}
+ },()=>reset('Bağlantı kurulamadı. İnternetini kontrol edip tekrar dene.'));
 }
 const H={
  join(m){if(S.me!==0)return;S.n[1]=String(m.data.name||'Oyuncu 2').slice(0,16);if(S.n[1]===S.n[0])S.n[1]+=' (2)';
@@ -209,7 +215,7 @@ function final(){
 }
 function reset(msg){
  clearInterval(S.ri);clearInterval(S.ci);clearInterval(S.ji);clearInterval(S.ti);clearTimeout(S.cto);
- const c=CONN,p=PEER;CONN=null;PEER=null;try{c&&c.close()}catch(e){}try{p&&p.destroy()}catch(e){}
+ netStop();
  Object.assign(S,{round:1,sc:[0,0],wins:[0,0],last:'',seq:0,myR:0,opR:0,wait:false,lastRes:null,cfgd:false,err:msg||'',mode:'loc',ph:'setup'});render();
 }
 const again=()=>reset();
